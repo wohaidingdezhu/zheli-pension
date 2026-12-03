@@ -1,1 +1,1 @@
-{"name":"zheli-pension","private":true,"type":"module","scripts":{"build":"node scripts/build.mjs","test":"node tests/engine.test.mjs","validate":"node scripts/validate-artifact.mjs","dev":"node scripts/build.mjs && node scripts/preview.mjs"}}
+{"name":"zheli-pension","private":true,"type":"module","scripts":{"build":"node scripts/build.mjs","test":"node scripts/build.mjs && node tests/engine.test.mjs","validate":"node scripts/validate-artifact.mjs","dev":"node scripts/build.mjs && node scripts/preview.mjs"}}

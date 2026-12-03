@@ -1,2 +1,9 @@
 dist/
 site.tar.gz
+node_modules/
+.env
+.env.*
+.DS_Store
+*.log
+.openai/execution-profile.json
+.openai/source-workflow.json
