@@ -1,4 +1,5 @@
-// 本地存储只保留输入和方案；不参与养老金计算，也不向服务端发送。
+import {monthIndex,retirementPlan,pension,project} from './engine.js';
+// 本地存储只保留输入和方案；不向服务端发送。
 export const STORAGE_KEYS=Object.freeze({draft:'zheli-draft-v2',saved:'zheli-scenarios-v2',preference:'zheli-remember-v2'});
 export const FIELD_IDS=Object.freeze(['birth','category','years','extraMonths','balance','asOf','plannedRetirement','region','mode','base','index','reference','contribution','months','growth','interest','ageBirth','ageCategory','ageYears','ageExtraMonths','payType','payBase','payIndividual','payEmployer','strategy']);
 const options={strategy:['continuous','minimum'],category:['male','female55','female50'],ageCategory:['male','female55','female50'],region:['zhejiang','national'],mode:['projection','snapshot'],payType:['employee','flexible']};
@@ -40,4 +41,18 @@ export function switchModeInputs(cache,from,to,current){
  const clean=modeValues(current);if(!clean)throw Error('测算输入无效');
  const next={...sanitizeModeInputs(cache),[from]:clean};
  return {cache:next,values:next[to]??{years:'',extraMonths:'0',balance:''}};
+}
+
+// 恢复原始输入而非展示结果；先用现有计算引擎验证，失败时不改当前表单。
+export function scenarioToFields(scenario,ruleVersion,currentMonth){
+ if(scenario?.ruleVersion!==ruleVersion||typeof scenario.direct!=='boolean'||!scenario.input||typeof scenario.input!=='object')throw Error('该方案版本或输入记录不完整，无法载入');
+ const p=scenario.input,asOf=monthIndex(p.current),now=monthIndex(currentMonth),r=retirementPlan(p.birth,p.category,p.retireMonth);
+ if(r.birth>now||asOf>now)throw Error('方案的出生或记录月份晚于当前月份');
+ if(!Number.isInteger(p.paidMonths)||p.paidMonths<0||p.paidMonths>(scenario.direct?r.date:asOf)-r.birth)throw Error('方案累计缴费月份无效');
+ if(scenario.direct)pension(p);else project(p);
+ const region=options.region.includes(scenario.regionCode)?scenario.regionCode:scenario.region==='浙江省'?'zhejiang':'national';
+ const fields={birth:p.birth,category:p.category,asOf:p.current,plannedRetirement:p.retireMonth??'',mode:scenario.direct?'snapshot':'projection',region,years:String(Math.floor(p.paidMonths/12)),extraMonths:String(p.paidMonths%12),balance:String(p.balance),base:String(p.base),index:String(p.index),months:String(p.months),strategy:p.strategy??'continuous'};
+ if(!options.strategy.includes(fields.strategy))throw Error('方案缴费情景无效');
+ for(const id of ['reference','contribution','growth','interest'])fields[id]=String(Number.isFinite(p[id])?p[id]:['growth','interest'].includes(id)?0:p.base);
+ return fields;
 }
