@@ -50,20 +50,22 @@ export function project(p){
  validNumber(p.balance,0,100000000,'个人账户余额');validNumber(p.index,0,10,'历史平均缴费指数');validNumber(p.base,1,1000000,'计发基数');validNumber(p.contribution,1,1000000,'当前月缴费基数');
  validNumber(p.growth,-5,15,'基数增长率');validNumber(p.interest,0,10,'账户年利率');
  const reference=validNumber(p.reference??p.base,1,1000000,'缴费指数参考工资');
- const remaining=r.date-now,totalPaid=paid+remaining;
+ const strategy=p.strategy??'continuous';
+ if(!['continuous','minimum'].includes(strategy))throw Error('未来缴费情景无效');
+ const remaining=r.date-now,futureMonths=strategy==='minimum'?Math.min(remaining,Math.max(0,r.minimum*12-paid)):remaining,totalPaid=paid+futureMonths;
  if(totalPaid>840)throw Error('推算缴费年限超过70年，请核对出生年月和已有年限');
  let balance=p.balance,contribution=p.contribution,base=p.base,denominator=reference,indexSum=p.index*paid;
  const rows=[],monthlyGrowth=Math.pow(1+p.growth/100,1/12),monthlyInterest=Math.pow(1+p.interest/100,1/12);
  // 输入余额视为截至该月月末；下一月起缴费，计至所选退休当月，历史补缴不再追加。
  for(let m=1;m<=remaining;m++){
- indexSum+=contribution/denominator;
- balance=balance*monthlyInterest+contribution*.08;
+ balance*=monthlyInterest;
+ if(m<=futureMonths){indexSum+=contribution/denominator;balance+=contribution*.08;}
  contribution*=monthlyGrowth;denominator*=monthlyGrowth;base*=monthlyGrowth;
- if(m%12===0||m===remaining)rows.push({date:monthText(now+m),balance,paidMonths:paid+m});
+ if(m%12===0||m===remaining)rows.push({date:monthText(now+m),balance,paidMonths:paid+Math.min(m,futureMonths)});
  }
  const finalIndex=totalPaid?indexSum/totalPaid:p.index;
  const result=pension({base,index:finalIndex,paidMonths:totalPaid,balance,months:p.months});
- return {...result,retirement:r,years:totalPaid/12,balance,base,index:finalIndex,remaining,rows,eligible:totalPaid>=r.minimum*12,gapMonths:Math.max(0,r.minimum*12-totalPaid),gap:Math.max(0,r.minimum-totalPaid/12)};
+ return {...result,retirement:r,years:totalPaid/12,balance,base,index:finalIndex,remaining,futureMonths,strategy,rows,eligible:totalPaid>=r.minimum*12,gapMonths:Math.max(0,r.minimum*12-totalPaid),gap:Math.max(0,r.minimum-totalPaid/12)};
 }
 export function payment(base,individual,employer){
  validNumber(base,1,1000000,'缴费基数');validNumber(individual,0,100,'本人承担比例');validNumber(employer,0,100,'单位承担比例');

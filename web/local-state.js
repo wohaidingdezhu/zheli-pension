@@ -1,7 +1,7 @@
 // 本地存储只保留输入和方案；不参与养老金计算，也不向服务端发送。
 export const STORAGE_KEYS=Object.freeze({draft:'zheli-draft-v2',saved:'zheli-scenarios-v2',preference:'zheli-remember-v2'});
-export const FIELD_IDS=Object.freeze(['birth','category','years','extraMonths','balance','asOf','plannedRetirement','region','mode','base','index','reference','contribution','months','growth','interest','ageBirth','ageCategory','ageYears','ageExtraMonths','payType','payBase','payIndividual','payEmployer']);
-const options={category:['male','female55','female50'],ageCategory:['male','female55','female50'],region:['zhejiang','national'],mode:['projection','snapshot'],payType:['employee','flexible']};
+export const FIELD_IDS=Object.freeze(['birth','category','years','extraMonths','balance','asOf','plannedRetirement','region','mode','base','index','reference','contribution','months','growth','interest','ageBirth','ageCategory','ageYears','ageExtraMonths','payType','payBase','payIndividual','payEmployer','strategy']);
+const options={strategy:['continuous','minimum'],category:['male','female55','female50'],ageCategory:['male','female55','female50'],region:['zhejiang','national'],mode:['projection','snapshot'],payType:['employee','flexible']};
 function parse(storage,key,fallback){const raw=storage.getItem(key);if(raw===null)return fallback;if(raw.length>200000)throw Error('record too large');return JSON.parse(raw)}
 export function readLocalState(storage,ruleVersion){
  const result={remember:true,fields:{},scenarios:[],warnings:[],draftPresent:false,modeInputs:{}};
