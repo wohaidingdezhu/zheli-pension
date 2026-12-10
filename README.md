@@ -63,3 +63,9 @@ node scripts/preview.mjs
 
 - https://github.com/cloverstd/retire-to-zero
 - https://github.com/freewu/free-clac
+
+## 手机与平板适配
+
+手机表单采用单列，累计年/月并排输入；平板使用顶部导航释放填写空间，较宽屏幕并排显示表单与结果。触摸按钮至少44px高，窄屏结果与操作按钮允许换行。
+
+2026-12-10使用浏览器模拟检查320px、375px手机宽度和768×1024、1024×768的iPad尺寸，验证年限输入、展开设置、退休计算和缴费页无页面横向溢出。尚未进行iOS/iPadOS真机Safari验收。
