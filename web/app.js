@@ -1,5 +1,5 @@
 import {buildReport} from '/report.js';
-import {STORAGE_KEYS,FIELD_IDS,readLocalState,switchModeInputs,scenarioToFields} from '/local-state.js';
+import {STORAGE_KEYS,FIELD_IDS,readLocalState,switchModeInputs,scenarioToFields,comparisonDifferences,scenarioContext} from '/local-state.js';
 import {RULE_VERSION,retirement,retirementPlan,minimumYears,monthIndex,monthText,ageText,durationText,contributionMonths,suggestedMonths as lookupMonths,pension,project,payment} from '/engine.js';
 const $=id=>document.getElementById(id),money=v=>Number(v).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}),number=id=>$(id).value.trim()===''?NaN:Number($(id).value);
 const current=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit'}).format(new Date()).slice(0,7);
@@ -70,7 +70,10 @@ function restoreScenario(index){
  }catch(error){toast(error.message)}
 }
 function renderScenarios(){
- $('scenarios').innerHTML=scenarios.length?scenarios.map((s,i)=>'<div class="scenario"><div class="small-title"><small>方案 '+(i+1)+' · '+escape(s.region||'自定义')+'</small><button class="text-btn" data-remove-scenario="'+i+'" aria-label="删除方案'+(i+1)+'">删除</button></div><strong>¥ '+money(s.total)+'</strong><p>两项合计 / '+(s.direct?'给定退休参数':s.input.strategy==='minimum'?'最低年限停缴情景':'连续缴费 · 未来名义金额')+'</p><p>退休月份：'+(Number.isInteger(s.retirement?.date)?monthText(s.retirement.date):'旧方案未记录')+'</p><p>数据截至：'+escape(s.input.current||'未记录')+'</p><p>缴费 '+durationText(s.paidMonths)+' · 指数 '+Number(s.index).toFixed(4)+'</p><p>计发基数 '+money(s.base)+' 元</p><p>增长假设 '+escape(s.input.growth??'未记录')+'% · 账户利率 '+escape(s.input.interest??'未记录')+'%</p><small>'+(s.eligible?'按输入满足年限门槛':'年限不足，仅公式演示')+'</small><button class="secondary restore-scenario" data-restore-scenario="'+i+'" aria-label="载入方案'+(i+1)+'">载入并重新计算</button></div>').join(''):'<p class="empty">完成测算后，点击「保存对比方案」。旧版本方案不参与当前规则对比。</p>';
+ const differences=comparisonDifferences(scenarios);
+ $('comparisonNote').hidden=scenarios.length<2;
+ $('comparisonNote').textContent=differences.length?'方案间不同：'+differences.join('、')+'。金额差异受这些条件共同影响。':'方案的共同条件一致；请结合缴费投入及实际退休条件判断。';
+ $('scenarios').innerHTML=scenarios.length?scenarios.map((s,i)=>'<div class="scenario"><div class="small-title"><small>方案 '+(i+1)+' · '+escape(s.region||'自定义')+'</small><button class="text-btn" data-remove-scenario="'+i+'" aria-label="删除方案'+(i+1)+'">删除</button></div><strong>¥ '+money(s.total)+'</strong><p>两项合计 / '+(s.direct?'给定退休参数':s.input.strategy==='minimum'?'最低年限停缴情景 · 未来名义金额':'连续缴费 · 未来名义金额')+'</p><p>退休月份：'+(Number.isInteger(s.retirement?.date)?monthText(s.retirement.date):'旧方案未记录')+'</p>'+scenarioContext(s).map(line=>'<p>'+escape(line)+'</p>').join('')+'<p>缴费 '+durationText(s.paidMonths)+' · 指数 '+Number(s.index).toFixed(4)+'</p><p>计发基数 '+money(s.base)+' 元</p><p>计发月数 '+escape(s.input.months??'未记录')+' 个月</p><small>'+(s.eligible?'按输入满足年限门槛':'年限不足，仅公式演示')+'</small><button class="secondary restore-scenario" data-restore-scenario="'+i+'" aria-label="载入方案'+(i+1)+'">载入并重新计算</button></div>').join(''):'<p class="empty">完成测算后，点击「保存对比方案」。旧版本方案不参与当前规则对比。</p>';
  document.querySelectorAll('[data-restore-scenario]').forEach(button=>button.onclick=()=>restoreScenario(Number(button.dataset.restoreScenario)));
  document.querySelectorAll('[data-remove-scenario]').forEach(button=>button.onclick=()=>{
   try{const next=scenarios.filter((_,i)=>i!==Number(button.dataset.removeScenario));localStorage.setItem(SAVED,JSON.stringify(next));scenarios=next;renderScenarios();toast('已删除该方案')}catch{toast('删除失败，本机方案未变更')}
@@ -98,7 +101,7 @@ $('paymentForm').addEventListener('submit',calculatePay);$('paymentForm').addEve
 $('payType').onchange=()=>{$('payIndividual').value=$('payType').value==='employee'?8:20;$('payEmployer').value=$('payType').value==='employee'?16:0;calculatePay()};
 $('rememberLocal').onchange=()=>{try{localStorage.setItem(PREF,$('rememberLocal').checked?'on':'off');if($('rememberLocal').checked)saveDraft();else {localStorage.removeItem(DRAFT);storageStatus('本机记住已关闭，草稿已删除。');}toast($('rememberLocal').checked?'填写内容将保存在此浏览器':'已关闭记住填写并删除草稿')}catch{toast('浏览器本地存储不可用')}};
 $('clearLocal').onclick=()=>{try{for(const key of [DRAFT,SAVED,'zheli-scenarios-v1'])localStorage.removeItem(key);localStorage.setItem(PREF,'off');$('rememberLocal').checked=false;scenarios=[];modeInputs={};renderScenarios();storageStatus('已清除本机草稿和方案，记住已关闭。');toast('本机草稿和方案已删除；当前表单仍可使用')}catch{toast('本机存储无法清除')}};
-$('saveScenario').onclick=()=>{if(!latest)return toast('参数修改后，请先重新计算');if(scenarios.length>=3)return toast('最多保存3个方案，请先清空');try{const next=[...scenarios,latest];localStorage.setItem(SAVED,JSON.stringify(next));scenarios=next;renderScenarios();document.querySelector('.compare-panel').open=true;toast('方案已保存至本机，可展开对比')}catch{toast('本地存储不可用，方案未保存')}};
+$('saveScenario').onclick=()=>{if(!latest)return toast('参数修改后，请先重新计算');if(scenarios.length>=3)return toast('最多保存3个方案，请先删除其中一个');try{const next=[...scenarios,latest];localStorage.setItem(SAVED,JSON.stringify(next));scenarios=next;renderScenarios();document.querySelector('.compare-panel').open=true;toast('方案已保存至本机，可展开对比')}catch{toast('本地存储不可用，方案未保存')}};
 $('clearScenarios').onclick=()=>{try{localStorage.removeItem(SAVED);scenarios=[];renderScenarios();toast('已清空本机方案')}catch{toast('无法清空本机方案')}};
 $('export').onclick=exportReport;
 const dialog=$('sourceDialog');$('sourcesButton').onclick=$('paramHelp').onclick=()=>dialog.showModal();$('closeDialog').onclick=()=>dialog.close();

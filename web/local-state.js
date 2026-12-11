@@ -56,3 +56,17 @@ export function scenarioToFields(scenario,ruleVersion,currentMonth){
  for(const id of ['reference','contribution','growth','interest'])fields[id]=String(Number.isFinite(p[id])?p[id]:['growth','interest'].includes(id)?0:p.base);
  return fields;
 }
+
+// 只比较实际参与该方式计算的输入，避免隐藏参数造成虚假的差异。
+export function comparisonDifferences(scenarios){
+ if(scenarios.length<2)return [];
+ const fields=[['测算方式',s=>s.direct],['出生年月',s=>s.input.birth],['人员类别',s=>s.input.category],['参保地区',s=>s.regionCode??(s.region==='浙江省'?'zhejiang':'national')],['退休月份',s=>{try{return retirementPlan(s.input.birth,s.input.category,s.input.retireMonth).date}catch{return null}}],['计发月数',s=>s.input.months],['输入计发基数',s=>s.input.base],['输入平均指数',s=>s.input.index]];
+ if(scenarios.every(s=>!s.direct))fields.push(['记录月份',s=>s.input.current],['已缴年限',s=>s.input.paidMonths],['当前余额',s=>s.input.balance],['未来缴费情景',s=>s.input.strategy??'continuous'],['未来缴费基数',s=>s.input.contribution],['指数参考工资',s=>s.input.reference??s.input.base],['基数增长率',s=>s.input.growth],['账户利率',s=>s.input.interest]);
+ else if(scenarios.every(s=>s.direct))fields.push(['退休累计年限',s=>s.input.paidMonths],['退休账户储存额',s=>s.input.balance]);
+ return fields.filter(([,read])=>new Set(scenarios.map(read)).size>1).map(([label])=>label);
+}
+
+export function scenarioContext(s){
+ if(s.direct)return ['给定退休参数，不推算未来缴费'];
+ return ['记录截至：'+(s.input.current||'未记录')+' 月末','增长假设 '+(s.input.growth??'未记录')+'% · 账户利率 '+(s.input.interest??'未记录')+'%'];
+}
