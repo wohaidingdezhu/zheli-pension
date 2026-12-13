@@ -18,6 +18,7 @@ function paidMonths(p){if(p.paidMonths!==undefined){if(!Number.isInteger(p.paidM
  const value=validNumber(p.years,0,70,'缴费年限')*12;
  if(Math.abs(value-Math.round(value))>1e-7)throw Error('缴费年限必须对应完整月数，请用年和月填写');return Math.round(value);
 }
+export function splitPaidMonths(value){if(!Number.isInteger(value)||value<0||value>840)throw Error('累计缴费月数须为0—840的整数');return {years:Math.floor(value/12),extraMonths:value%12}}
 export function minimumYears(year){if(!Number.isInteger(year)||year<1900||year>2300)throw Error('退休年份无效');return 15+Math.max(0,Math.min(10,year-2029))*.5}
 export function retirement(birth,category){
  const b=monthIndex(birth), base=({male:60,female55:55,female50:50})[category];
@@ -47,14 +48,15 @@ export function project(p){
  if(r.birth>now)throw Error('出生年月不能晚于记录截至月份');
  if(r.date<now)throw Error('所选退休月份早于记录截至月份，请改用已知退休参数直接试算');
  if(paid>now-r.birth)throw Error('累计缴费月数超过出生至记录月份的总月数，请核对');
- validNumber(p.balance,0,100000000,'个人账户余额');validNumber(p.index,0,10,'历史平均缴费指数');validNumber(p.base,1,1000000,'计发基数');validNumber(p.contribution,1,1000000,'当前月缴费基数');
+ validNumber(p.balance,0,100000000,'个人账户余额');validNumber(p.index,0,10,'历史平均缴费指数');validNumber(p.base,1,1000000,'计发基数');
  validNumber(p.growth,-5,15,'基数增长率');validNumber(p.interest,0,10,'账户年利率');
- const reference=validNumber(p.reference??p.base,1,1000000,'缴费指数参考工资');
  const strategy=p.strategy??'continuous';
- if(!['continuous','minimum'].includes(strategy))throw Error('未来缴费情景无效');
- const remaining=r.date-now,futureMonths=strategy==='minimum'?Math.min(remaining,Math.max(0,r.minimum*12-paid)):remaining,totalPaid=paid+futureMonths;
+ const contributionValue=strategy==='none'?0:validNumber(p.contribution,1,1000000,'当前月缴费基数');
+ const reference=strategy==='none'?1:validNumber(p.reference??p.base,1,1000000,'缴费指数参考工资');
+ if(!['continuous','minimum','none'].includes(strategy))throw Error('未来缴费情景无效');
+ const remaining=r.date-now,futureMonths=strategy==='none'?0:strategy==='minimum'?Math.min(remaining,Math.max(0,r.minimum*12-paid)):remaining,totalPaid=paid+futureMonths;
  if(totalPaid>840)throw Error('推算缴费年限超过70年，请核对出生年月和已有年限');
- let balance=p.balance,contribution=p.contribution,base=p.base,denominator=reference,indexSum=p.index*paid;
+ let balance=p.balance,contribution=contributionValue,base=p.base,denominator=reference,indexSum=p.index*paid;
  const rows=[],monthlyGrowth=Math.pow(1+p.growth/100,1/12),monthlyInterest=Math.pow(1+p.interest/100,1/12);
  // 输入余额视为截至该月月末；下一月起缴费，计至所选退休当月，历史补缴不再追加。
  for(let m=1;m<=remaining;m++){

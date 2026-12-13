@@ -1,8 +1,8 @@
 import {monthIndex,retirementPlan,pension,project} from './engine.js';
 // 本地存储只保留输入和方案；不向服务端发送。
 export const STORAGE_KEYS=Object.freeze({draft:'zheli-draft-v2',saved:'zheli-scenarios-v2',preference:'zheli-remember-v2'});
-export const FIELD_IDS=Object.freeze(['birth','category','years','extraMonths','balance','asOf','plannedRetirement','region','mode','base','index','reference','contribution','months','growth','interest','ageBirth','ageCategory','ageYears','ageExtraMonths','payType','payBase','payIndividual','payEmployer','strategy']);
-const options={strategy:['continuous','minimum'],category:['male','female55','female50'],ageCategory:['male','female55','female50'],region:['zhejiang','national'],mode:['projection','snapshot'],payType:['employee','flexible']};
+export const FIELD_IDS=Object.freeze(['dataBasis','birth','category','years','extraMonths','balance','asOf','plannedRetirement','region','mode','base','index','reference','contribution','months','growth','interest','ageBirth','ageCategory','ageYears','ageExtraMonths','payType','payBase','payIndividual','payEmployer','strategy']);
+const options={dataBasis:['records','example'],strategy:['','continuous','minimum','none'],category:['','male','female55','female50'],ageCategory:['','male','female55','female50'],region:['zhejiang','national'],mode:['projection','snapshot'],payType:['employee','flexible']};
 function parse(storage,key,fallback){const raw=storage.getItem(key);if(raw===null)return fallback;if(raw.length>200000)throw Error('record too large');return JSON.parse(raw)}
 export function readLocalState(storage,ruleVersion){
  const result={remember:true,fields:{},scenarios:[],warnings:[],draftPresent:false,modeInputs:{}};
@@ -51,7 +51,7 @@ export function scenarioToFields(scenario,ruleVersion,currentMonth){
  if(!Number.isInteger(p.paidMonths)||p.paidMonths<0||p.paidMonths>(scenario.direct?r.date:asOf)-r.birth)throw Error('方案累计缴费月份无效');
  if(scenario.direct)pension(p);else project(p);
  const region=options.region.includes(scenario.regionCode)?scenario.regionCode:scenario.region==='浙江省'?'zhejiang':'national';
- const fields={birth:p.birth,category:p.category,asOf:p.current,plannedRetirement:p.retireMonth??'',mode:scenario.direct?'snapshot':'projection',region,years:String(Math.floor(p.paidMonths/12)),extraMonths:String(p.paidMonths%12),balance:String(p.balance),base:String(p.base),index:String(p.index),months:String(p.months),strategy:p.strategy??'continuous'};
+ const fields={dataBasis:scenario.dataBasis==='records'?'records':'example',birth:p.birth,category:p.category,asOf:p.current,plannedRetirement:p.retireMonth??'',mode:scenario.direct?'snapshot':'projection',region,years:String(Math.floor(p.paidMonths/12)),extraMonths:String(p.paidMonths%12),balance:String(p.balance),base:String(p.base),index:String(p.index),months:String(p.months),strategy:p.strategy??'continuous'};
  if(!options.strategy.includes(fields.strategy))throw Error('方案缴费情景无效');
  for(const id of ['reference','contribution','growth','interest'])fields[id]=String(Number.isFinite(p[id])?p[id]:['growth','interest'].includes(id)?0:p.base);
  return fields;
@@ -69,4 +69,10 @@ export function comparisonDifferences(scenarios){
 export function scenarioContext(s){
  if(s.direct)return ['给定退休参数，不推算未来缴费'];
  return ['记录截至：'+(s.input.current||'未记录')+' 月末','增长假设 '+(s.input.growth??'未记录')+'% · 账户利率 '+(s.input.interest??'未记录')+'%'];
+}
+
+export function missingPensionFields(fields){
+ const labels={birth:'出生年月',category:'人员类别',years:'累计缴费年数',extraMonths:'零头月数',balance:'个人账户储存额',index:'平均缴费指数',base:'养老金计发基数',months:'计发月数'};
+ if(fields.mode!=='snapshot'){labels.asOf='记录实际统计截至月份';labels.strategy='未来缴费安排';if(fields.strategy!=='none'){labels.contribution='下一缴费月基数';labels.reference='缴费指数参考工资'}}
+ return Object.entries(labels).filter(([id])=>fields[id]===undefined||String(fields[id]).trim()==='').map(([,label])=>label);
 }
