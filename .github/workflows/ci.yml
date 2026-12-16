@@ -14,4 +14,4 @@ jobs:
           node-version: '22'
       - run: npm test
       - run: npm run validate
-      - run: node --check web/app.js
+      - run: npm run check:syntax
