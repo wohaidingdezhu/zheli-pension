@@ -2,7 +2,12 @@
 import { buildReport } from '/report.js';
 import { STORAGE_KEYS, readLocalState } from '/local-state.js';
 import { FIELD_IDS, missingPensionFields, switchModeInputs } from '/form-model.js';
-import { scenarioToFields, comparisonDifferences, scenarioContext } from '/scenarios.js';
+import {
+  scenarioToFields,
+  rebuildScenarios,
+  comparisonDifferences,
+  scenarioContext,
+} from '/scenarios.js';
 import {
   RULE_VERSION,
   retirement,
@@ -70,7 +75,9 @@ function loadLocal() {
   $('rememberLocal').checked = data.remember;
   for (const [id, value] of Object.entries(data.fields)) $(id).value = value;
   if (data.draftPresent && !data.fields.dataBasis) $('dataBasis').value = 'example';
-  scenarios = data.scenarios;
+  const rebuilt = rebuildScenarios(data.scenarios, RULE_VERSION, current);
+  scenarios = rebuilt.scenarios;
+  if (rebuilt.rejected) data.warnings.push('scenarios');
   modeInputs = data.modeInputs ?? {};
   activeMode = $('mode').value;
   storageStatus(

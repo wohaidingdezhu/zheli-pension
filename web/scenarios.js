@@ -53,6 +53,47 @@ export function scenarioToFields(scenario, ruleVersion, currentMonth) {
   return fields;
 }
 
+// 本机快照中的金额、退休月和资格提示都是派生值，不作为可信输入。
+// 保留原始记录时点复算，不能刷新页面就改成从今天开始预测。
+export function rebuildScenarios(saved, ruleVersion, currentMonth) {
+  const scenarios = [];
+  let rejected = 0;
+  for (const s of saved) {
+    try {
+      const fields = scenarioToFields(s, ruleVersion, currentMonth);
+      const p = s.input;
+      const r = retirementPlan(p.birth, p.category, p.retireMonth);
+      const result = s.direct
+        ? {
+            ...pension(p),
+            retirement: r,
+            years: p.paidMonths / 12,
+            balance: p.balance,
+            remaining: 0,
+            base: p.base,
+            index: p.index,
+            eligible: p.paidMonths >= r.minimum * 12,
+            gapMonths: Math.max(0, r.minimum * 12 - p.paidMonths),
+          }
+        : project(p);
+      scenarios.push({
+        ...result,
+        input: { ...p },
+        direct: s.direct,
+        dataBasis: fields.dataBasis,
+        ruleVersion,
+        calculated: s.calculated,
+        regionCode: fields.region,
+        region: fields.region === 'zhejiang' ? '浙江省' : '全国通用模型',
+      });
+    } catch {
+      // 单个方案损坏不影响其他方案，也不能阻止空白表单初始化。
+      rejected++;
+    }
+  }
+  return { scenarios, rejected };
+}
+
 // 只比较实际参与该方式计算的输入，避免隐藏参数造成虚假的差异。
 export function comparisonDifferences(scenarios) {
   if (scenarios.length < 2) return [];

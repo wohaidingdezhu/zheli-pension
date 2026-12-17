@@ -837,3 +837,108 @@ test('部署产物中浏览器模块的完整依赖链均可请求并重新验�
   assert.ok(visited.has('/form-model.js'));
   assert.ok(visited.has('/scenarios.js'));
 });
+
+import { rebuildScenarios } from '../web/scenarios.js';
+import { RULE_VERSION } from '../web/engine.js';
+const savedInput = {
+  birth: '1990-01',
+  category: 'male',
+  current: '2026-11',
+  retireMonth: '',
+  paidMonths: 151,
+  balance: 90000,
+  base: 8000,
+  index: 0.9,
+  months: 117,
+  reference: 8000,
+  contribution: 4800,
+  growth: 2,
+  interest: 3,
+};
+const savedPlan = (strategy = 'continuous') => ({
+  ruleVersion: RULE_VERSION,
+  direct: false,
+  dataBasis: 'records',
+  regionCode: 'zhejiang',
+  input: { ...savedInput, strategy },
+  total: 999999,
+  basic: -1,
+  personal: -1,
+  base: 1,
+  index: 9,
+  paidMonths: 1,
+  eligible: true,
+  gapMonths: 0,
+  retirement: { date: 0 },
+});
+test('刷新复算三种预测方案，不信任缓存金额、退休月和年限提示', () => {
+  for (const strategy of ['continuous', 'minimum', 'none']) {
+    const original = savedPlan(strategy);
+    const before = structuredClone(original);
+    const rebuilt = rebuildScenarios([original], RULE_VERSION, '2026-12');
+    assert.equal(rebuilt.rejected, 0);
+    const r = rebuilt.scenarios[0];
+    const expected = project(original.input);
+    for (const key of [
+      'total',
+      'basic',
+      'personal',
+      'base',
+      'index',
+      'paidMonths',
+      'eligible',
+      'gapMonths',
+    ])
+      assert.equal(r[key], expected[key], strategy + ': ' + key);
+    assert.deepEqual(r.retirement, expected.retirement);
+    assert.deepEqual(original, before, '不能覆盖本机的原始记录');
+    assert.equal(r.dataBasis, 'records');
+  }
+});
+test('刷新直接试算方案重建金额与领取年限提示，隐藏预测参数不参与', () => {
+  const plan = {
+    ...savedPlan(),
+    direct: true,
+    input: { ...savedInput, paidMonths: 120, growth: null, interest: null },
+  };
+  const { scenarios, rejected } = rebuildScenarios([plan], RULE_VERSION, '2026-12');
+  assert.equal(rejected, 0);
+  assert.equal(scenarios[0].total, pension(plan.input).total);
+  assert.equal(scenarios[0].eligible, false);
+  assert.equal(scenarios[0].gapMonths, 120);
+  assert.equal(scenarios[0].remaining, 0);
+  assert.equal(scenarios[0].balance, plan.input.balance);
+});
+test('一个方案输入损坏或规则过期不影响其余方案恢复', () => {
+  const valid = savedPlan();
+  const broken = [
+    { ...valid, input: {} },
+    { ...valid, direct: 'false' },
+    { ...valid, ruleVersion: 'expired' },
+    { ...valid, input: { ...valid.input, balance: -1 } },
+    { ...valid, input: { ...valid.input, current: '2027-01' } },
+  ];
+  const { scenarios, rejected } = rebuildScenarios([...broken, valid], RULE_VERSION, '2026-12');
+  assert.equal(rejected, broken.length);
+  assert.equal(scenarios.length, 1);
+  assert.equal(scenarios[0].total, project(valid.input).total);
+});
+test('跨月刷新仍保留原始记录时点，不把历史方案当成新的缴费记录', async () => {
+  const { readLocalState, STORAGE_KEYS } = await import('../web/local-state.js');
+  const raw = JSON.stringify([savedPlan('none')]);
+  const data = readLocalState(
+    { getItem: (key) => (key === STORAGE_KEYS.saved ? raw : null) },
+    RULE_VERSION
+  );
+  const a = rebuildScenarios(data.scenarios, RULE_VERSION, '2026-12').scenarios[0];
+  const b = rebuildScenarios(data.scenarios, RULE_VERSION, '2027-01').scenarios[0];
+  assert.deepEqual(a, b);
+  assert.equal(b.input.current, '2026-11');
+  assert.equal(b.dataBasis, 'records');
+  const legacy = rebuildScenarios(
+    [{ ...savedPlan(), dataBasis: undefined }],
+    RULE_VERSION,
+    '2026-12'
+  );
+  assert.equal(legacy.scenarios[0].dataBasis, 'example');
+});
